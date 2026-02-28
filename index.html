@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PantryPal - Smart Recipe App</title>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+    body { background: #f7f7f7; color: #333; }
+    button { cursor: pointer; }
+    .container { max-width: 900px; margin: auto; padding: 20px; }
+    header { text-align: center; margin-bottom: 30px; }
+    header h1 { font-size: 2rem; color: #ff6b6b; }
+    header p { color: #555; }
+    .input-section { display: flex; flex-direction: column; gap: 15px; margin-bottom: 25px; }
+    input[type="text"], input[type="file"], select { padding: 12px; border-radius: 8px; border: 1px solid #ddd; transition: all 0.3s; }
+    input[type="text"]:focus, select:focus { border-color: #ff6b6b; outline: none; }
+    .btn { background: #ff6b6b; color: white; border: none; padding: 12px 20px; border-radius: 8px; transition: background 0.3s, transform 0.2s; }
+    .btn:hover { background: #ff8787; transform: scale(1.05); }
+    .recipe-card { background: white; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); transition: transform 0.3s, box-shadow 0.3s; }
+    .recipe-card:hover { transform: translateY(-5px); box-shadow: 0 8px 20px rgba(0,0,0,0.1); }
+    .recipe-card img { width: 100%; border-radius: 10px; margin-bottom: 15px; }
+    .recipe-card h2 { margin-bottom: 10px; color: #ff6b6b; }
+    .recipe-card ul { list-style-type: disc; padding-left: 20px; margin-bottom: 10px; }
+    @media (min-width: 600px) { .input-section { flex-direction: row; gap: 10px; flex-wrap: wrap; } input[type="text"], select { flex: 1; } }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <header>
+      <h1>PantryPal</h1>
+      <p>Snap or add ingredients & get amazing recipes!</p>
+    </header>
+
+    <!-- ===== Ingredient & Filter Inputs ===== -->
+    <div class="input-section">
+      <input type="text" id="ingredientInput" placeholder="Enter ingredient...">
+      <input type="file" id="ingredientPhoto">
+      <select id="dietFilter">
+        <option value="">No Dietary Filter</option>
+        <option value="vegan">Vegan</option>
+        <option value="gluten-free">Gluten-Free</option>
+        <option value="nut-free">Nut-Free</option>
+      </select>
+      <button class="btn" onclick="getRecipe()">Get Recipe</button>
+      <button class="btn" onclick="getRandomRecipe()">Random Recipe</button>
+    </div>
+
+    <!-- ===== Recipe Display ===== -->
+    <div id="recipeDisplay">
+      <!-- Recipes from Supabase will appear here -->
+    </div>
+  </div>
+
+  <!-- ===== Supabase JS ===== -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/supabase.min.js"></script>
+  <script>
+    // ================================
+    // ===== SUPABASE SETUP =====
+    // ================================
+    
+    // 1️⃣ Paste your Supabase URL here (from your Supabase project settings)
+    const SUPABASE_URL = 'https://webasyepdaicrxyuqdmc.supabase.co'; 
+
+    // 2️⃣ Paste your Supabase ANON KEY here (from your Supabase project settings)
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndlYmFzeWVwZGFpY3J4eXVxZG1jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIyNzcwOTQsImV4cCI6MjA4Nzg1MzA5NH0.tF5TQHVu7JPasCfmq9duAe_dlr1PHEZx9rfPnR1hYNg'; 
+
+    // Initialize Supabase client
+    const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // ================================
+    // ===== FUNCTIONS =====
+    // ================================
+
+    async function getRecipe() {
+      const ingredient = document.getElementById('ingredientInput').value.toLowerCase();
+      const diet = document.getElementById('dietFilter').value;
+
+      // Query Supabase for recipes containing the ingredient
+      let { data, error } = await supabase
+        .from('recipes')
+        .select(`
+          id,
+          name,
+          instructions,
+          image_url,
+          recipe_ingredients!inner(ingredient_id, ingredients(name)),
+          recipe_dietary!inner(dietary_id, dietary_restrictions(name))
+        `);
+
+      if (error) {
+        alert("Error fetching recipes: " + error.message);
+        return;
+      }
+
+      // Filter by ingredient
+      let filtered = data.filter(recipe => 
+        recipe.recipe_ingredients.some(r => r.ingredients.name.toLowerCase().includes(ingredient))
+      );
+
+      // Filter by dietary restriction if selected
+      if (diet) {
+        filtered = filtered.filter(recipe =>
+          recipe.recipe_dietary.some(r => r.dietary_restrictions.name.toLowerCase() === diet)
+        );
+      }
+
+      if (filtered.length > 0) displayRecipe(filtered[0]);
+      else alert("No recipe found for that ingredient & diet combination!");
+    }
+
+    async function getRandomRecipe() {
+      const { data, error } = await supabase
+        .from('recipes')
+        .select('*');
+
+      if (error) {
+        alert("Error fetching recipes: " + error.message);
+        return;
+      }
+
+      const randomRecipe = data[Math.floor(Math.random() * data.length)];
+      displayRecipe(randomRecipe);
+    }
+
+    function displayRecipe(recipe) {
+      const container = document.getElementById('recipeDisplay');
+      container.innerHTML = `
+        <div class="recipe-card">
+          <img src="${recipe.image_url || 'https://source.unsplash.com/800x400/?food'}" alt="${recipe.name}">
+          <h2>${recipe.name}</h2>
+          <h3>Ingredients:</h3>
+          <ul>
+            ${recipe.recipe_ingredients ? recipe.recipe_ingredients.map(r => `<li>${r.ingredients.name} ${r.quantity || ''}</li>`).join('') : ''}
+          </ul>
+          <h3>Instructions:</h3>
+          <p>${recipe.instructions}</p>
+        </div>
+      `;
+    }
+  </script>
+</body>
+</html>
